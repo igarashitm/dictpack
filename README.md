@@ -3,8 +3,8 @@
 Compact, offline dictionary packs built from open data, for apps that look up
 words on the device without a network connection.
 
-Each pack is a single SQLite file with headwords, parts of speech, senses,
-short examples, inflected forms (for looking up "getting" as "get" or
+Each pack is a single SQLite file with headwords, readings (Japanese), parts of
+speech, senses, short examples, inflected forms (for looking up "getting" as "get" or
 食べました as 食べる) and multi-word expressions ("get the hang of").
 
 ## Packs
@@ -33,9 +33,10 @@ converted to SQLite and reduced to the fields listed above.
 
 - Wiktionary content: © Wiktionary contributors, CC BY-SA.
   https://www.wiktionary.org/
-- JMdict: this pack uses the JMdict dictionary files. These files are the
-  property of the Electronic Dictionary Research and Development Group, and
-  are used in conformance with the Group's licence.
+- JMdict: This package uses the JMdict/EDICT dictionary files. These files
+  are the property of the Electronic Dictionary Research and Development
+  Group, and are used in conformance with the Group's licence.
+  https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project
   https://www.edrdg.org/edrdg/licence.html
 
 The build scripts in `scripts/` are licensed under the MIT License (see
