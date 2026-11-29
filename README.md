@@ -4,7 +4,8 @@ Compact, offline dictionary packs built from open data, for apps that look up
 words on the device without a network connection.
 
 Each pack is a single SQLite file with headwords, readings (Japanese), parts of
-speech, senses, short examples, inflected forms (for looking up "getting" as "get" or
+speech, senses, short examples, pronunciations (IPA for English, pitch-accent
+types for Japanese), a common-word mark (JMdict), inflected forms (for looking up "getting" as "get" or
 食べました as 食べる) and multi-word expressions ("get the hang of").
 
 ## Packs

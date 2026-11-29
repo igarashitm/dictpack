@@ -20,7 +20,8 @@ gzip -9 -k en-en.sqlite ja-ja.sqlite ja-en.sqlite
 ```
 
 Each run also writes `<pack>.sqlite.json`, a manifest with the source, licence, attribution, entry
-and form counts, size and SHA-256. `--only words.txt` keeps only the listed headwords (and the
+and form counts, size and SHA-256. The schema version is in `meta` (`schema`, now 2: adds `pron` and
+`common`). `--only words.txt` keeps only the listed headwords (and the
 forms that lead to them), for small test packs.
 
 ## What a pack holds
@@ -28,7 +29,11 @@ forms that lead to them), for small test packs.
 ```
 meta(key, value)                                id, schema, languages, source, licence, attribution,
                                                 entry counts, extraction date
-entries(id, key, headword, reading, pos, senses) senses: JSON [{"g": gloss, "x": [examples], "t": [tags]}]
+entries(id, key, headword, reading, pos, senses, pron, common)
+                                                senses: JSON [{"g": gloss, "x": [examples], "t": [tags]}]
+                                                pron: JSON [{"ipa": "/ɡɛt/", "t": ["UK"]}] (English) or
+                                                      [{"accent": "Heiban", "t": ["Tokyo"]}] (Japanese)
+                                                common: 1 for JMdict's common words
 forms(form, lemma)                              inflected form or other spelling -> lemma key
 ```
 
@@ -39,6 +44,16 @@ names and quotations are left out.
 
 ## Releases
 
-The `Build packs` workflow (manual dispatch, or a pushed `v*` tag) downloads the current dumps,
-builds and compresses the packs, and publishes them as release assets, with the dump dates,
-entry counts, sizes and SHA-256 of each pack in the release notes.
+The `Build packs` workflow runs monthly (and on manual dispatch): it downloads the current dumps,
+builds and compresses the packs, and publishes them as release assets, with the dump dates, entry
+counts, sizes and SHA-256 of each pack in the release notes.
+
+Each release also has `manifest.json` (`manifest.py`: per pack the file, schema version, download
+size and SHA-256, uncompressed size, counts and source dump date) and `manifest.json.sig`, an
+ECDSA P-256 signature over it with SHA-256 (DER, as `openssl dgst -sha256 -sign` writes it). The
+private key is the repository secret `DICTPACK_SIGNING_KEY`; without it the release job stops.
+Verify a manifest with the published public key:
+
+```sh
+openssl dgst -sha256 -verify dictpack-public.pem -signature manifest.json.sig manifest.json
+```

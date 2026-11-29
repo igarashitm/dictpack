@@ -4,8 +4,11 @@
 Each pack is an SQLite file plus a JSON manifest:
 
   meta(key, value)                      id, languages, source, licence, attribution, counts
-  entries(id, key, headword, reading, pos, senses)
+  entries(id, key, headword, reading, pos, senses, pron, common)
                                         senses: JSON [{"g": gloss, "x": [examples], "t": [tags]}]
+                                        pron: JSON [{"ipa": ..., "t": [tags]}] (English IPA) or
+                                              [{"accent": ..., "t": [tags]}] (Japanese pitch accent), or NULL
+                                        common: 1 for JMdict's common words (news1, ichi1, spec1, gai1)
   forms(form, lemma)                    inflected form key -> lemma key (Wiktionary form-of, JMdict spellings)
 
 Keys are NFKC, lower case, plain apostrophes and dashes, single spaces; look words up the same way.
@@ -35,7 +38,12 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 
+SCHEMA = "2"
 MAX_SENSES = 5
+MAX_PRONUNCIATIONS = 3
+COMMON_PRIORITIES = {"news1", "ichi1", "spec1", "gai1"}
+IPA_ACCENTS = ["UK", "Received-Pronunciation", "US", "General-American"]
+PITCH_ACCENTS = {"Heiban", "Atamadaka", "Nakadaka", "Odaka"}
 MAX_EXAMPLES = 1
 SKIPPED_POS = {"name", "character", "symbol", "romanization", "punctuation"}
 MAX_EXAMPLE_CHARS = 140
@@ -84,7 +92,8 @@ def create(out):
         PRAGMA page_size = 4096;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE entries(id INTEGER PRIMARY KEY, key TEXT NOT NULL, headword TEXT NOT NULL,
-                             reading TEXT, pos TEXT, senses TEXT NOT NULL);
+                             reading TEXT, pos TEXT, senses TEXT NOT NULL, pron TEXT,
+                             common INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE forms(form TEXT NOT NULL, lemma TEXT NOT NULL);
     """)
     return db
@@ -99,7 +108,7 @@ def finish(db, out, pack, only):
     entries = db.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
     headwords = db.execute("SELECT COUNT(DISTINCT key) FROM entries").fetchone()[0]
     forms = db.execute("SELECT COUNT(*) FROM forms").fetchone()[0]
-    info = dict(PACKS[pack], id=pack, schema="1", entries=str(entries), headwords=str(headwords),
+    info = dict(PACKS[pack], id=pack, schema=SCHEMA, entries=str(entries), headwords=str(headwords),
                 forms=str(forms), extracted=datetime.date.today().isoformat())
     db.executemany("INSERT INTO meta(key, value) VALUES (?, ?)", sorted(info.items()))
     db.commit()
@@ -167,7 +176,7 @@ def wiktionary(args):
                     break
             if not senses or (only is not None and word_key not in only):
                 continue
-            rows.append((word_key, word, reading, e.get("pos"), json.dumps(senses, ensure_ascii=False, separators=(",", ":"))))
+            rows.append((word_key, word, reading, e.get("pos"), compact(senses), pronunciations(e.get("sounds", []), language), 0))
             if len(rows) >= 50_000:
                 flush(db, rows, form_rows)
     flush(db, rows, form_rows)
@@ -185,6 +194,7 @@ def jmdict(args):
             kanji = [k.text for k in element.findall("k_ele/keb") if k.text]
             readings = [r.text for r in element.findall("r_ele/reb") if r.text]
             spellings = kanji + readings
+            common = any(p.text in COMMON_PRIORITIES for p in element.findall("k_ele/ke_pri") + element.findall("r_ele/re_pri"))
             if not spellings:
                 element.clear()
                 continue
@@ -202,8 +212,8 @@ def jmdict(args):
             head_key = key(headword)
             if not senses or (only is not None and not ({key(x) for x in spellings} & only)):
                 continue
-            rows.append((head_key, headword, readings[0] if readings and kanji else None, pos,
-                         json.dumps(senses, ensure_ascii=False, separators=(",", ":"))))
+            rows.append((head_key, headword, readings[0] if readings and kanji else None, pos, compact(senses), None,
+                         1 if common else 0))
             for spelling in spellings[1:]:
                 form_rows.append((key(spelling), head_key))
             if len(rows) >= 50_000:
@@ -212,8 +222,43 @@ def jmdict(args):
     finish(db, args.out, "ja-en", only)
 
 
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def pronunciations(sounds, language):
+    """English IPA (UK and US variants first), or Japanese pitch-accent types, as JSON; None when there are none."""
+    out = []
+    if language == "en":
+        ipas = [s for s in sounds if s.get("ipa")]
+        def rank(s):
+            tags = s.get("tags", [])
+            return min([IPA_ACCENTS.index(t) for t in tags if t in IPA_ACCENTS] or [len(IPA_ACCENTS)])
+        seen = set()
+        for s in sorted(ipas, key=rank):
+            if s["ipa"] in seen:
+                continue
+            seen.add(s["ipa"])
+            item = {"ipa": s["ipa"]}
+            tags = [t for t in s.get("tags", []) if t in IPA_ACCENTS or t in ("Australia", "Canada", "Ireland", "Scotland")]
+            if tags:
+                item["t"] = tags
+            out.append(item)
+    else:
+        for s in sounds:
+            accents = [t for t in s.get("tags", []) if t in PITCH_ACCENTS]
+            for accent in accents:
+                item = {"accent": accent}
+                regions = [t for t in s.get("tags", []) if t not in PITCH_ACCENTS]
+                if regions:
+                    item["t"] = regions
+                if item not in out:
+                    out.append(item)
+    return compact(out[:MAX_PRONUNCIATIONS]) if out else None
+
+
 def flush(db, rows, form_rows):
-    db.executemany("INSERT INTO entries(key, headword, reading, pos, senses) VALUES (?, ?, ?, ?, ?)", rows)
+    db.executemany("INSERT INTO entries(key, headword, reading, pos, senses, pron, common) VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
     db.executemany("INSERT INTO forms(form, lemma) VALUES (?, ?)", form_rows)
     rows.clear()
     form_rows.clear()
