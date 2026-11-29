@@ -25,6 +25,17 @@ The packs are generated from the upstream dumps by the scripts in `scripts/`,
 so anyone can rebuild them. See `scripts/README.md` for the steps. A GitHub
 Actions workflow builds them for each release.
 
+## Verifying a release
+
+Each release has `manifest.json`, listing every pack file with its size and SHA-256, and
+`manifest.json.sig`, an ECDSA P-256 signature over it (SHA-256). The public key is
+`dictpack-public.pem` in this repository:
+
+```sh
+openssl dgst -sha256 -verify dictpack-public.pem -signature manifest.json.sig manifest.json
+sha256sum en-en.sqlite.gz   # compare with manifest.json
+```
+
 ## Licence and attribution
 
 The pack contents are derived from the sources above and are distributed under

@@ -71,6 +71,13 @@ jobs:
           openssl dgst -sha256 -verify "$RUNNER_TEMP/public.pem" -signature out/manifest.json.sig out/manifest.json
           rm -f "$RUNNER_TEMP/key.pem"
 
+      - name: Check the signature against the published key
+        run: |
+          if ! openssl dgst -sha256 -verify dictpack-public.pem -signature out/manifest.json.sig out/manifest.json; then
+            echo "::error::The manifest's signature doesn't match dictpack-public.pem. The DICTPACK_SIGNING_KEY secret isn't the key this repository publishes; nothing was released."
+            exit 1
+          fi
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

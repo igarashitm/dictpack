@@ -52,7 +52,8 @@ Each release also has `manifest.json` (`manifest.py`: per pack the file, schema 
 size and SHA-256, uncompressed size, counts and source dump date) and `manifest.json.sig`, an
 ECDSA P-256 signature over it with SHA-256 (DER, as `openssl dgst -sha256 -sign` writes it). The
 private key is the repository secret `DICTPACK_SIGNING_KEY`; without it the release job stops.
-Verify a manifest with the published public key:
+The workflow also checks the signature against the committed `dictpack-public.pem`, so a
+replaced secret can't publish. Verify a manifest with that public key:
 
 ```sh
 openssl dgst -sha256 -verify dictpack-public.pem -signature manifest.json.sig manifest.json
