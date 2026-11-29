@@ -1,0 +1,44 @@
+# dictpack
+
+Compact, offline dictionary packs built from open data, for apps that look up
+words on the device without a network connection.
+
+Each pack is a single SQLite file with headwords, parts of speech, senses,
+short examples, inflected forms (for looking up "getting" as "get" or
+食べました as 食べる) and multi-word expressions ("get the hang of").
+
+## Packs
+
+| Pack | Source | Licence |
+|---|---|---|
+| `en-en` | English Wiktionary (via wiktextract / kaikki.org) | CC BY-SA 4.0 |
+| `ja-ja` | Japanese Wiktionary (via wiktextract) | CC BY-SA 4.0 |
+| `ja-en` | JMdict (Electronic Dictionary Research and Development Group) | CC BY-SA 4.0 |
+
+Packs are published as release assets. Each release lists the source dump
+dates, entry counts, sizes and SHA-256 checksums.
+
+## Building
+
+The packs are generated from the upstream dumps by the scripts in `scripts/`,
+so anyone can rebuild them. See `scripts/README.md` for the steps. A GitHub
+Actions workflow builds them for each release.
+
+## Licence and attribution
+
+The pack contents are derived from the sources above and are distributed under
+the Creative Commons Attribution-ShareAlike 4.0 International licence (see
+`LICENSE`, https://creativecommons.org/licenses/by-sa/4.0/). They were
+converted to SQLite and reduced to the fields listed above.
+
+- Wiktionary content: © Wiktionary contributors, CC BY-SA.
+  https://www.wiktionary.org/
+- JMdict: this pack uses the JMdict dictionary files. These files are the
+  property of the Electronic Dictionary Research and Development Group, and
+  are used in conformance with the Group's licence.
+  https://www.edrdg.org/edrdg/licence.html
+
+The build scripts in `scripts/` are licensed under the MIT License (see
+`LICENSE-scripts`).
+
+Not affiliated with or endorsed by Wikimedia or the EDRDG.
