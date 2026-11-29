@@ -1,0 +1,67 @@
+name: Build packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v2026.11.28)
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the dumps
+        run: |
+          mkdir -p dumps
+          curl -sSfL -o dumps/en.jsonl.gz https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
+          curl -sSfL -o dumps/ja.jsonl "https://kaikki.org/jawiktionary/%E6%97%A5%E6%9C%AC%E8%AA%9E/kaikki.org-dictionary-%E6%97%A5%E6%9C%AC%E8%AA%9E.jsonl"
+          curl -sSfL -o dumps/JMdict_e.gz http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz
+          for url in https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz \
+                     "https://kaikki.org/jawiktionary/%E6%97%A5%E6%9C%AC%E8%AA%9E/kaikki.org-dictionary-%E6%97%A5%E6%9C%AC%E8%AA%9E.jsonl" \
+                     http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz; do
+            echo "$url $(curl -sSfIL "$url" | grep -i '^last-modified' | tail -1 | cut -d' ' -f2- | tr -d '\r')" >> dumps/dates.txt
+          done
+
+      - name: Build
+        run: |
+          mkdir -p out
+          python3 scripts/build.py wiktionary --pack en-en --input dumps/en.jsonl.gz --out out/en-en.sqlite
+          python3 scripts/build.py wiktionary --pack ja-ja --input dumps/ja.jsonl --out out/ja-ja.sqlite
+          python3 scripts/build.py jmdict --input dumps/JMdict_e.gz --out out/ja-en.sqlite
+          gzip -9 out/*.sqlite
+
+      - name: Release notes
+        run: |
+          python3 - <<'PY' > notes.md
+          import hashlib, json, os
+          print("Dictionary packs built from these dumps (Last-Modified):\n")
+          for line in open("dumps/dates.txt"):
+              url, _, date = line.strip().partition(" ")
+              print(f"- {url}: {date}")
+          print("\n| Pack | Entries | Forms | SQLite | Download (.sqlite.gz) | SHA-256 of the download |")
+          print("|---|---|---|---|---|---|")
+          for pack in ("en-en", "ja-ja", "ja-en"):
+              m = json.load(open(f"out/{pack}.sqlite.json"))
+              gz = f"out/{pack}.sqlite.gz"
+              sha = hashlib.sha256(open(gz, "rb").read()).hexdigest()
+              print(f"| `{pack}` | {m['entries']} | {m['forms']} | {m['bytes']} bytes | {os.path.getsize(gz)} bytes | `{sha}` |")
+          print("\nLicences and attribution: see README.md. The pack contents are CC BY-SA 4.0.")
+          PY
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" out/*.sqlite.gz out/*.sqlite.json --title "Packs $TAG" --notes-file notes.md
