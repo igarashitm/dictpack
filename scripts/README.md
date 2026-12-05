@@ -8,7 +8,7 @@
 |---|---|---|
 | `en-en` | wiktextract extract of the English Wiktionary, English entries | https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz |
 | `ja-ja` | wiktextract extract of the Japanese Wiktionary, Japanese entries | https://kaikki.org/jawiktionary/日本語/kaikki.org-dictionary-日本語.jsonl |
-| `ja-en` | JMdict with English glosses (`JMdict_e`) | http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz |
+| `ja-en` | JMdict with English glosses (`JMdict_e`) | https://www.edrdg.org/pub/Nihongo/JMdict_e.gz |
 | `en-ja` | wiktextract extract of the Japanese Wiktionary, English entries; plus the `en-en` and `ja-en` dumps | https://kaikki.org/jawiktionary/英語/kaikki.org-dictionary-英語.jsonl |
 
 ## Steps

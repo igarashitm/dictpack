@@ -40,7 +40,7 @@ jobs:
           mkdir -p dumps
           EN=https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
           JA="https://kaikki.org/jawiktionary/%E6%97%A5%E6%9C%AC%E8%AA%9E/kaikki.org-dictionary-%E6%97%A5%E6%9C%AC%E8%AA%9E.jsonl"
-          JM=http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz
+          JM=https://www.edrdg.org/pub/Nihongo/JMdict_e.gz
           JAEN="https://kaikki.org/jawiktionary/%E8%8B%B1%E8%AA%9E/kaikki.org-dictionary-%E8%8B%B1%E8%AA%9E.jsonl"
           curl -sSfL -o dumps/en.jsonl.gz "$EN"
           curl -sSfL -o dumps/ja.jsonl "$JA"
