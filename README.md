@@ -15,6 +15,7 @@ types for Japanese), a common-word mark (JMdict), inflected forms (for looking u
 | `en-en` | English Wiktionary (via wiktextract / kaikki.org) | CC BY-SA 4.0 |
 | `ja-ja` | Japanese Wiktionary (via wiktextract) | CC BY-SA 4.0 |
 | `ja-en` | JMdict (Electronic Dictionary Research and Development Group) | CC BY-SA 4.0 |
+| `en-ja` | Japanese Wiktionary (English entries), English Wiktionary translation tables, JMdict (set phrases, reversed) | CC BY-SA 4.0 |
 
 Packs are published as release assets. Each release lists the source dump
 dates, entry counts, sizes and SHA-256 checksums.

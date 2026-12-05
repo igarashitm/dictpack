@@ -2,7 +2,8 @@
 """Writes a release's manifest.json and release notes from the built packs.
 
 manifest.json lists, per pack: name, file, schema version, size and SHA-256 of the compressed
-download, uncompressed size, entry and form counts, and the source dump's date. It is signed
+download, uncompressed size, entry and form counts, and the source dumps' URLs and dates (`source`
+is the first; `sources` lists them all, for a pack merged from several dumps). It is signed
 separately (manifest.json.sig, ECDSA P-256 over SHA-256), so a client can trust the sizes and
 checksums it then checks each download against.
 
@@ -15,7 +16,7 @@ import hashlib
 import json
 import os
 
-PACKS = ("en-en", "ja-ja", "ja-en")
+PACKS = ("en-en", "ja-ja", "ja-en", "en-ja")
 
 
 def sha256(path):
@@ -38,7 +39,7 @@ def main():
     with open(args.dates, encoding="utf-8") as f:
         for line in f:
             pack, url, date = (line.strip().split(" ", 2) + ["", ""])[:3]
-            sources[pack] = {"url": url, "date": date}
+            sources.setdefault(pack, []).append({"url": url, "date": date})
 
     packs = []
     for pack in PACKS:
@@ -53,7 +54,8 @@ def main():
             "sqlite_bytes": meta["bytes"],
             "entries": int(meta["entries"]),
             "forms": int(meta["forms"]),
-            "source": sources.get(pack, {}),
+            "source": (sources.get(pack) or [{}])[0],
+            "sources": sources.get(pack, []),
         })
     manifest = {
         "release": args.tag,
@@ -66,7 +68,8 @@ def main():
 
     lines = ["Dictionary packs built from these dumps (Last-Modified):", ""]
     for p in packs:
-        lines.append(f"- `{p['name']}`: {p['source'].get('url', '?')}, {p['source'].get('date', '?')}")
+        for source in p["sources"] or [{}]:
+            lines.append(f"- `{p['name']}`: {source.get('url', '?')}, {source.get('date', '?')}")
     lines += ["", "| Pack | Schema | Entries | Forms | SQLite | Download (.sqlite.gz) | SHA-256 of the download |",
               "|---|---|---|---|---|---|---|"]
     for p in packs:

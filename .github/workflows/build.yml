@@ -41,10 +41,12 @@ jobs:
           EN=https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
           JA="https://kaikki.org/jawiktionary/%E6%97%A5%E6%9C%AC%E8%AA%9E/kaikki.org-dictionary-%E6%97%A5%E6%9C%AC%E8%AA%9E.jsonl"
           JM=http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz
+          JAEN="https://kaikki.org/jawiktionary/%E8%8B%B1%E8%AA%9E/kaikki.org-dictionary-%E8%8B%B1%E8%AA%9E.jsonl"
           curl -sSfL -o dumps/en.jsonl.gz "$EN"
           curl -sSfL -o dumps/ja.jsonl "$JA"
           curl -sSfL -o dumps/JMdict_e.gz "$JM"
-          for pair in "en-en $EN" "ja-ja $JA" "ja-en $JM"; do
+          curl -sSfL -o dumps/ja-english.jsonl "$JAEN"
+          for pair in "en-en $EN" "ja-ja $JA" "ja-en $JM" "en-ja $JAEN" "en-ja $EN" "en-ja $JM"; do
             set -- $pair
             echo "$1 $2 $(curl -sSfIL "$2" | grep -i '^last-modified' | tail -1 | cut -d' ' -f2- | tr -d '\r')" >> dumps/dates.txt
           done
@@ -55,6 +57,8 @@ jobs:
           python3 scripts/build.py wiktionary --pack en-en --input dumps/en.jsonl.gz --out out/en-en.sqlite
           python3 scripts/build.py wiktionary --pack ja-ja --input dumps/ja.jsonl --out out/ja-ja.sqlite
           python3 scripts/build.py jmdict --input dumps/JMdict_e.gz --out out/ja-en.sqlite
+          python3 scripts/build.py en-ja --ja-wiktionary dumps/ja-english.jsonl --en-wiktionary dumps/en.jsonl.gz \
+            --jmdict dumps/JMdict_e.gz --out out/en-ja.sqlite
           gzip -9 out/*.sqlite
 
       - name: Manifest and release notes

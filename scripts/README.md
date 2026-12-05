@@ -9,6 +9,7 @@
 | `en-en` | wiktextract extract of the English Wiktionary, English entries | https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz |
 | `ja-ja` | wiktextract extract of the Japanese Wiktionary, Japanese entries | https://kaikki.org/jawiktionary/日本語/kaikki.org-dictionary-日本語.jsonl |
 | `ja-en` | JMdict with English glosses (`JMdict_e`) | http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz |
+| `en-ja` | wiktextract extract of the Japanese Wiktionary, English entries; plus the `en-en` and `ja-en` dumps | https://kaikki.org/jawiktionary/英語/kaikki.org-dictionary-英語.jsonl |
 
 ## Steps
 
@@ -16,7 +17,9 @@
 python3 scripts/build.py wiktionary --pack en-en --input kaikki.org-dictionary-English.jsonl.gz --out en-en.sqlite
 python3 scripts/build.py wiktionary --pack ja-ja --input kaikki.org-dictionary-日本語.jsonl --out ja-ja.sqlite
 python3 scripts/build.py jmdict --input JMdict_e.gz --out ja-en.sqlite
-gzip -9 -k en-en.sqlite ja-ja.sqlite ja-en.sqlite
+python3 scripts/build.py en-ja --ja-wiktionary kaikki.org-dictionary-英語.jsonl \
+  --en-wiktionary kaikki.org-dictionary-English.jsonl.gz --jmdict JMdict_e.gz --out en-ja.sqlite
+gzip -9 -k en-en.sqlite ja-ja.sqlite ja-en.sqlite en-ja.sqlite
 ```
 
 Each run also writes `<pack>.sqlite.json`, a manifest with the source, licence, attribution, entry
@@ -36,6 +39,17 @@ entries(id, key, headword, reading, pos, senses, pron, common)
                                                 common: 1 for JMdict's common words
 forms(form, lemma)                              inflected form or other spelling -> lemma key
 ```
+
+`en-ja` merges three sources and adds `entries.source` (`ja.wiktionary`, `en.wiktionary` or
+`jmdict`) and `meta.sources` (JSON: per source its rank, name, licence and attribution), so each
+entry can be credited. Rows are in rank order, so the lowest `id` for a key is the best entry:
+
+1. Japanese Wiktionary, English entries: definitions in Japanese, English examples.
+2. English Wiktionary translation tables: per table, its English sense label in 〔〕 and the
+   Japanese translations ("〔simple or easy job〕お茶の子").
+3. JMdict, looked up from its English glosses: only glosses of 2 to 4 words (set phrases such as
+   "the last straw"), up to 5 Japanese words each, common words first. Single-word glosses are left
+   out, as they match too loosely.
 
 Keys are NFKC, lower case, with plain apostrophes and dashes and single spaces; look words up
 the same way. To keep packs small, entries keep at most 5 senses with one short example each;

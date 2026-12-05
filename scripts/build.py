@@ -18,11 +18,19 @@ Sources (download them first; see scripts/README.md):
                 English edition, English entries -> en-en
                 Japanese edition, Japanese entries -> ja-ja
   jmdict      JMdict_e.gz from the EDRDG -> ja-en
+  en-ja       three sources merged, ranked in this order (row order is the rank):
+                Japanese Wiktionary, English entries (definitions in Japanese)
+                English Wiktionary translation tables, the Japanese translations per sense
+                JMdict reversed: English glosses of 2 to 4 words (idioms, set phrases) -> Japanese words
+              each entry names its source in the `source` column; meta `sources` holds each one's
+              licence and attribution
 
 Usage:
   build.py wiktionary --pack en-en --input kaikki.org-dictionary-English.jsonl.gz --out en-en.sqlite
   build.py wiktionary --pack ja-ja --input kaikki.org-dictionary-日本語.jsonl --out ja-ja.sqlite
   build.py jmdict --input JMdict_e.gz --out ja-en.sqlite
+  build.py en-ja --ja-wiktionary kaikki.org-dictionary-英語.jsonl --en-wiktionary kaikki.org-dictionary-English.jsonl.gz \
+                 --jmdict JMdict_e.gz --out en-ja.sqlite
   add --only words.txt to keep only those headwords (and the forms leading to them), for test fixtures
 """
 
@@ -72,6 +80,26 @@ PACKS = {
                               "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project "
                               "https://www.edrdg.org/edrdg/licence.html"),
 }
+
+EN_JA_SOURCES = {
+    "ja.wiktionary": dict(rank=1, name="Japanese Wiktionary, English entries, via wiktextract (kaikki.org)",
+                          licence="CC BY-SA 4.0 and GFDL (Wiktionary)",
+                          attribution=PACKS["ja-ja"]["attribution"]),
+    "en.wiktionary": dict(rank=2, name="English Wiktionary translation tables (Japanese), via wiktextract (kaikki.org)",
+                          licence="CC BY-SA 4.0 and GFDL (Wiktionary)",
+                          attribution="Translations from Wiktionary (en.wiktionary.org), by its contributors, "
+                                      "under CC BY-SA 4.0 and the GFDL; extracted with wiktextract (kaikki.org)."),
+    "jmdict": dict(rank=3, name="JMdict (Japanese-English), English glosses of 2 to 4 words reversed",
+                   licence="CC BY-SA 4.0 (EDRDG licence)",
+                   attribution=PACKS["ja-en"]["attribution"]),
+}
+PACKS["en-ja"] = dict(source_language="en", target_language="ja",
+                      source="; ".join(s["name"] for s in EN_JA_SOURCES.values()),
+                      licence="CC BY-SA 4.0 and GFDL (Wiktionary); CC BY-SA 4.0 (EDRDG licence)",
+                      attribution=" ".join(s["attribution"] for s in EN_JA_SOURCES.values()))
+MAX_REVERSED_WORDS = 5
+REVERSED_GLOSS_WORDS = range(2, 5)
+PARENTHESES = re.compile(r"\s*\([^)]*\)")
 
 
 def key(text):
@@ -222,6 +250,125 @@ def jmdict(args):
     finish(db, args.out, "ja-en", only)
 
 
+def en_ja(args):
+    db = create(args.out)
+    db.execute("ALTER TABLE entries ADD COLUMN source TEXT")
+    rows, form_rows = [], []
+    ja_wiktionary_english(args.ja_wiktionary, rows, form_rows)
+    flush_sourced(db, rows, form_rows)
+    english_translations(args.en_wiktionary, rows, form_rows)
+    flush_sourced(db, rows, form_rows)
+    reversed_jmdict(args.jmdict, rows)
+    flush_sourced(db, rows, form_rows)
+    db.execute("INSERT INTO meta(key, value) VALUES ('sources', ?)", (compact(EN_JA_SOURCES),))
+    finish(db, args.out, "en-ja", None)
+
+
+def ja_wiktionary_english(path, rows, form_rows):
+    """English entries of the Japanese Wiktionary: definitions in Japanese, English examples only."""
+    with open_text(path) as f:
+        for line in f:
+            e = json.loads(line)
+            if e.get("lang_code") != "en" or "word" not in e or e.get("pos") in SKIPPED_POS:
+                continue
+            word_key = key(e["word"])
+            for form in e.get("forms", []):
+                text = form.get("form", "")
+                if text and text != e["word"] and len(text) <= 60 and not text.startswith("-"):
+                    form_rows.append((key(text), word_key))
+            senses = []
+            for s in e.get("senses", []):
+                glosses = [g for g in s.get("glosses") or [] if g.strip()]
+                if not glosses:
+                    continue
+                sense = {"g": " ".join(glosses)}
+                examples = [x["text"] for x in s.get("examples", [])
+                            if x.get("text") and x["text"].isascii() and len(x["text"]) <= MAX_EXAMPLE_CHARS]
+                if examples:
+                    sense["x"] = examples[:MAX_EXAMPLES]
+                senses.append(sense)
+                if len(senses) >= MAX_SENSES:
+                    break
+            if senses:
+                rows.append((word_key, e["word"], None, e.get("pos"), compact(senses),
+                             pronunciations(e.get("sounds", []), "en"), 0, "ja.wiktionary"))
+
+
+def english_translations(path, rows, form_rows):
+    """
+    The Japanese translations in the English Wiktionary's translation tables, one sense per table:
+    the table's English label in 〔〕, then the translations. Also its form-of entries (ran -> run).
+    """
+    with open_text(path) as f:
+        for line in f:
+            if '"ja"' not in line and "form_of" not in line:
+                continue
+            e = json.loads(line)
+            if e.get("lang_code") != "en" or "word" not in e or e.get("pos") in SKIPPED_POS:
+                continue
+            word_key = key(e["word"])
+            for s in e.get("senses", []):
+                for target in s.get("form_of", []) + s.get("alt_of", []):
+                    if target.get("word"):
+                        form_rows.append((word_key, key(target["word"])))
+            translations = e.get("translations", []) + [t for s in e.get("senses", []) for t in s.get("translations", [])]
+            groups = {}
+            for t in translations:
+                if t.get("lang_code") == "ja" and t.get("word"):
+                    words = groups.setdefault(t.get("sense") or "", [])
+                    if t["word"] not in words:
+                        words.append(t["word"])
+            senses = [{"g": (f"〔{label}〕" if label else "") + "、".join(words)}
+                      for label, words in groups.items()][:MAX_SENSES]
+            if senses:
+                rows.append((word_key, e["word"], None, e.get("pos"), compact(senses), None, 0, "en.wiktionary"))
+
+
+def reversed_jmdict(path, rows):
+    """
+    JMdict looked up from its English glosses, for set phrases only: glosses of 2 to 4 words once
+    parentheses and a verb's leading "to" are dropped. Single words are left out (too many loose
+    matches); common words first, at most MAX_REVERSED_WORDS per phrase.
+    """
+    index = {}
+    with open_text(path) as f:
+        for _, element in ET.iterparse(f, events=("end",)):
+            if element.tag != "entry":
+                continue
+            kanji = [k.text for k in element.findall("k_ele/keb") if k.text]
+            readings = [r.text for r in element.findall("r_ele/reb") if r.text]
+            common = any(p.text in COMMON_PRIORITIES for p in element.findall("k_ele/ke_pri") + element.findall("r_ele/re_pri"))
+            if not (kanji or readings):
+                element.clear()
+                continue
+            japanese = f"{kanji[0]}（{readings[0]}）" if kanji and readings else (kanji or readings)[0]
+            pos = None
+            for s in element.findall("sense"):
+                pos = next((p.text for p in s.findall("pos") if p.text), pos)
+                for g in s.findall("gloss"):
+                    phrase = PARENTHESES.sub("", g.text or "").strip()
+                    if pos and pos.startswith("v") and phrase.startswith("to "):
+                        phrase = phrase[3:]
+                    if len(phrase.split()) in REVERSED_GLOSS_WORDS:
+                        index.setdefault(key(phrase), []).append((not common, len(index), japanese))
+            element.clear()
+    for phrase, hits in index.items():
+        words = []
+        for _, _, japanese in sorted(hits):
+            if japanese not in words:
+                words.append(japanese)
+        rows.append((phrase, phrase, None, None, compact([{"g": w} for w in words[:MAX_REVERSED_WORDS]]), None,
+                     1 if any(not h[0] for h in hits) else 0, "jmdict"))
+
+
+def flush_sourced(db, rows, form_rows):
+    db.executemany("INSERT INTO entries(key, headword, reading, pos, senses, pron, common, source) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    db.executemany("INSERT INTO forms(form, lemma) VALUES (?, ?)", form_rows)
+    rows.clear()
+    form_rows.clear()
+
+
 def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -281,8 +428,13 @@ def main():
         p.add_argument("--input", required=True)
         p.add_argument("--out", required=True)
         p.add_argument("--only", help="a file of headwords to keep, one per line (test fixtures)")
+    m = sub.add_parser("en-ja")
+    m.add_argument("--ja-wiktionary", required=True, help="Japanese Wiktionary, English entries (kaikki.org)")
+    m.add_argument("--en-wiktionary", required=True, help="English Wiktionary, English entries (kaikki.org)")
+    m.add_argument("--jmdict", required=True, help="JMdict_e.gz")
+    m.add_argument("--out", required=True)
     args = parser.parse_args()
-    (wiktionary if args.source == "wiktionary" else jmdict)(args)
+    {"wiktionary": wiktionary, "jmdict": jmdict, "en-ja": en_ja}[args.source](args)
 
 
 if __name__ == "__main__":
